@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Digital Carpet TON NFT</title>
+
+<script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js"></script>
+
+<style>
+
+*{
+box-sizing:border-box;
+-webkit-tap-highlight-color:transparent;
+}
+
+body{
+margin:0;
+background:#111;
+color:#fff;
+font-family:Arial,sans-serif;
+display:flex;
+flex-direction:column;
+height:100vh;
+overflow:hidden;
+}
+
+#main{
+flex:1;
+overflow:auto;
+padding:4px;
+}
+
+button{
+padding:8px 10px;
+cursor:pointer;
+}
+
+#grid{
+display:grid;
+grid-template-columns:repeat(100,10px);
+grid-auto-rows:10px;
+gap:1px;
+background:#222;
+padding:4px;
+width:max-content;
+}
+
+.cell{
+width:10px;
+height:10px;
+background:#000;
+cursor:pointer;
+}
+
+.locked{
+cursor:not-allowed;
+}
+
+#bottom{
+width:100%;
+background:#1a1a1a;
+border-top:2px solid #333;
+padding:6px;
+display:flex;
+align-items:center;
+gap:10px;
+flex-wrap:wrap;
+}
+
+#historyControls{
+display:flex;
+flex-direction:column;
+gap:5px;
+}
+
+#palette{
+display:flex;
+gap:4px;
+flex-wrap:wrap;
+}
+
+.color{
+width:32px;
+height:32px;
+border:2px solid transparent;
+cursor:pointer;
+}
+
+.selected{
+border-color:#fff;
+}
+
+#tonPanel{
+display:flex;
+align-items:center;
+gap:10px;
+margin-left:auto;
+}
+
+#walletInfo{
+font-size:12px;
+max-width:250px;
+word-break:break-all;
+}
+
+#status{
+font-size:12px;
+color:#00cfff;
+}
+
+#coords{
+margin-left:10px;
+}
+
+</style>
+</head>
+<body>
+
+<div id="main">
+<div id="grid"></div>
+</div>
+
+<div id="bottom">
+
+<div id="historyControls">
+<button id="loadHistory">Загрузить 50 строк истории</button>
+<button id="toggleHistory">Скрыть историю</button>
+</div>
+
+<div id="palette">
+
+<div class="color selected" data-color="#ffffff" style="background:#ffffff"></div>
+<div class="color" data-color="#ff0000" style="background:#ff0000"></div>
+<div class="color" data-color="#00ff00" style="background:#00ff00"></div>
+<div class="color" data-color="#0000ff" style="background:#0000ff"></div>
+<div class="color" data-color="#ffff00" style="background:#ffff00"></div>
+<div class="color" data-color="#ff00ff" style="background:#ff00ff"></div>
+<div class="color" data-color="#00ffff" style="background:#00ffff"></div>
+<div class="color" data-color="#000000" style="background:#000000"></div>
+
+</div>
+
+<div id="tonPanel">
+
+<div id="ton-connect"></div>
+
+<div>
+
+<div id="walletInfo">
+Кошелек не подключен
+</div>
+
+<div id="status">
+Подключите TON кошелек
+</div>
+
+</div>
+
+</div>
+
+<div id="coords">
+X:0 Y:0
+</div>
+
+</div>
+
+<script>
+
+const REQUIRED_COLLECTION =
+"0:fd9a6de1c7e42f1f2346d7c80369a26d4934d04d555856327ace1a275e8723d9";
+
+let nftAccess = false;
+
+const tonConnectUI =
+new TON_CONNECT_UI.TonConnectUI({
+
+manifestUrl:
+'https://roman22022000.github.io/RomaN_Ai_2/tonconnect-manifest.json',
+
+buttonRootId:
+'ton-connect'
+
+});
+
+async function checkNFT(address){
+
+try{
+
+status.textContent =
+"Проверка NFT...";
+
+const response =
+await fetch(
+`https://tonapi.io/v2/accounts/${address}/nfts?limit=1000`
+);
+
+const data =
+await response.json();
+
+console.log(data);
+
+let hasNFT = false;
+
+for(const item of (data.nft_items || [])){
+
+const collectionAddress =
+item.collection?.address || "";
+
+if(
+collectionAddress ===
+REQUIRED_COLLECTION
+){
+
+hasNFT = true;
+break;
+
+}
+
+}
+
+nftAccess = hasNFT;
+
+if(hasNFT){
+
+status.textContent =
+"NFT найден. Рисование разрешено";
+
+}else{
+
+status.textContent =
+"NFT не найден. Рисование запрещено";
+
+}
+
+}catch(error){
+
+console.error(error);
+
+status.textContent =
+"Ошибка проверки NFT";
+
+nftAccess = false;
+
+}
+
+}
+
+tonConnectUI.onStatusChange(
+async wallet=>{
+
+if(wallet){
+
+walletInfo.textContent =
+wallet.account.address;
+
+await checkNFT(
+wallet.account.address
+);
+
+}else{
+
+walletInfo.textContent =
+"Кошелек не подключен";
+
+status.textContent =
+"Подключите TON кошелек";
+
+nftAccess = false;
+
+}
+
+}
+);
+
+const widthCells=100;
+const editableRows=100;
+
+let selectedColor="#ffffff";
+let carpet=[];
+let historyRowsVisible=0;
+let historyHidden=false;
+
+function createRow(){
+return Array(widthCells).fill("#000000");
+}
+
+for(let i=0;i<300;i++){
+carpet.push(createRow());
+}
+
+const grid =
+document.getElementById("grid");
+
+function render(){
+
+grid.innerHTML="";
+
+const historyCount=
+historyHidden?0:historyRowsVisible;
+
+const startRow=
+Math.max(
+0,
+carpet.length-editableRows-historyCount
+);
+
+const endRow=
+carpet.length;
+
+for(
+let rowIndex=startRow;
+rowIndex<endRow;
+rowIndex++
+){
+
+const editable=
+rowIndex>=
+carpet.length-editableRows;
+
